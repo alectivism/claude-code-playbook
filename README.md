@@ -193,36 +193,38 @@ Three details that bite:
 - **The browser picks the identity:** OAuth consent authorizes whichever account is signed in. Run it in a private window signed in as the account you want, then read a page only that account can see to confirm.
 - **A legacy endpoint exists:** `https://mcp.notion.com/sse` also answers, as a fallback with a different URL.
 
-## Adaptive MCP profiles per project
+## Per-project MCP defaults, and letting Claude turn servers on
 
-A SessionStart hook (`mcp-profile.sh`) detects what kind of project I opened and switches the tool roster to match, so a coding session does not carry mail tools and a writing session does not carry LSPs.
+Every enabled MCP server adds its tool names to every session, and local servers start a process. So most optional servers start **off**, and each project turns on only what it uses.
 
-How it works:
+**The defaults:** A hook (`mcp-defaults.py`) runs at SessionStart and SessionEnd. It rewrites the project's `disabledMcpServers` list in `~/.claude.json`, the same list `/mcp` toggles. It works from three tables:
 
-1. On session start the script checks `mcp-profiles.conf` for an explicit directory-to-profile mapping (prefix match).
-2. If none matches, it detects the type from file signatures: `package.json` plus `tsconfig.json`, `pyproject.toml`, `firebase.json`, `Cargo.toml`, `go.mod`.
-3. It toggles user-scope MCP servers from per-profile `MCP_ON` / `MCP_OFF` lists, and plugins (context7, playwright, frontend-design, LSPs, security-guidance) the same way.
-4. It injects a system message naming the active profile, so the model knows which tools to expect.
+- `DEFAULT_OFF`: the servers that are off everywhere.
+- `OPT_IN`: directory prefix → servers kept on there.
+- `OFF_IN`: directory prefix → extra servers turned off there.
 
-| Profile | Trigger | Tools on |
-|---|---|---|
-| **org** | Work repos (explicit mapping) | Mail and calendar, web search, scraping, Gemini, task tracker, meeting transcripts, browser automation. Coding plugins off. |
-| **coding** | Code file signatures | Web search, scraping, Gemini, browser automation; context7, frontend-design, TypeScript and Python LSPs, security-guidance. |
-| **content** | Content repos | Web search, scraping, Gemini, workflow automation, page fetch, social scrapers, semantic search. |
-| **none** | Notes vaults | Every toggled server off. |
-| **default** | Everything else | Web search, Gemini, and browser automation only. |
+It leaves entries it does not manage alone, and it skips project paths Claude Code never registered (headless `claude -p` runs in temp dirs would otherwise pile up stub entries). One trap: setting `"disabled": true` on a user-scope server definition does nothing. Only `disabledMcpServers` is honored.
 
-Example `mcp-profiles.conf`:
+To decide what goes in `DEFAULT_OFF`, count real tool calls per server across your transcripts:
 
-```
-~/assistant=org
-~/org-plugin=org
-~/side-project=coding
-~/content=content
-~/notes=none
+```bash
+rg -o --no-filename -g '*.jsonl' '"name":"mcp__[A-Za-z0-9_.-]+__' ~/.claude/projects | sort | uniq -c | sort -rn
 ```
 
-The limit: the script toggles user-scope servers only. A server added with local scope inside a project (like the second Notion account above) is outside its reach, which is the point of local scope.
+Servers with zero calls in months go off. Duplicates go off too, such as a claude.ai Google Sheets connector when a local Google Workspace server already covers it.
+
+**Turning a server on mid-session, without the human:** Editing `~/.claude.json` does not load a server into a running session. I tested it: the tools never appeared. `/mcp enable <name>` loads it, but only the user can type slash commands at the prompt.
+
+If the session runs in a terminal with a socket API, such as [cmux](https://github.com/manaflow-ai/cmux), the model can type the command itself. A small script (`mcp-live.sh enable "<name>"`) runs in the background. It polls `cmux read-screen` until the session is idle, then sends `/mcp enable <name>` plus Enter with `cmux send`, and exits. Claude Code re-invokes the model when a background command finishes, so the next turn starts with the server connected. The model loads the tools through tool search and carries on.
+
+`cmux send` refuses when the prompt holds text the user is typing or a dialog is open, so the script waits and retries instead of typing over the person. A skill holds the procedure, and one line in `CLAUDE.md` tells the model to use it instead of asking. Outside cmux, the model asks the user to type `/mcp enable <name>`.
+
+Once the model can enable servers itself, lean defaults cost almost nothing: one background command and a turn boundary when a task needs the tool.
+
+The same route works for any slash command the model needs in its own session. Two more uses I run:
+
+- **Compacting at a natural break:** A UserPromptSubmit hook reads the last turn's token usage from the transcript (input, cache-read and cache-creation tokens). Past 250k it prints one `CONTEXT <n>k` line. The model then compacts at the end of a turn that finished a piece of work, and passes `/compact` instructions naming what the summary must keep. The automatic compaction stays as a backstop, but it tends to fire in the middle of something.
+- **Moving the conversation to a second login:** When the quota line says the work account is nearly spent, a detached script does four things. It types `/compact`, but only at 200k or more, because a bare session already carries about 110k of system prompt and tool definitions. It types `/exit` and waits for the process to end. At the shell it types the other account's launcher with `--resume <session id>` and the original flags. Then it checks that the statusline names the new account. The script has to double-fork, or `/exit` takes it down with the session.
 
 ## Multi-model orchestration: Codex, Gemini, and quota routing
 
