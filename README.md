@@ -1,10 +1,10 @@
 # Claude Code Playbook
 
-I'm Alec Foster, Chief Agent Officer & Responsible AI Lead at the Marketing + Media Alliance (MMA). This is the Claude Code setup I run every day, written for experienced users and for people configuring Claude Code for a team: the architecture, the settings and the reasons behind them, the multi-model routing, and 37 lessons that each cost something to learn. It is extracted from my private setup notes with everything organization-specific removed. Facts are dated: version-sensitive claims carry the version and date they were checked, and the baseline is Claude Code 2.1.286 and codex-cli 0.159.2 on 2026-09-30.
+I'm Alec Foster, Chief Agent Officer & Responsible AI Lead at the Marketing + Media Alliance (MMA). This is the Claude Code setup I run every day, written for experienced users and for people configuring Claude Code for a team: the architecture, the settings and the reasons behind them, the multi-model routing, and 37 lessons that each cost something to learn. It is extracted from my private setup notes with everything organization-specific removed. Facts are dated: version-sensitive claims carry the version and date they were checked, and the baseline is Claude Code 2.1.286 and codex-cli 0.159.2 on 2026-09-30. The multi-model section was rechecked on 2026-12-06 with Claude Code 2.1.337, codex-cli 0.169.0, agy 1.5.25, and grok 1.0.100.
 
 Related public repos:
 
-- **[cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation):** the Claude Code and Codex delegation kit described in the multi-model section, with the wrapper scripts, plus the two-login setup described below.
+- **[cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation):** the delegation kit described in the multi-model section, with the Codex, Gemini, and Grok wrapper scripts, plus the two-login setup described below.
 - **[MAVEN](https://github.com/alectivism/maven-template):** my AI chief-of-staff template for Claude Code.
 - **[organization-ai-skills](https://github.com/alectivism/organization-ai-skills):** a skill pack for organizations rolling Claude out to staff.
 
@@ -16,8 +16,8 @@ A styled version with a section map lives at [alecfoster.com/tools/claude-code-p
 2. [Three-layer architecture: personal repo, team template, org plugin](#three-layer-architecture-personal-repo-team-template-org-plugin)
 3. [Configuration layout and key settings](#configuration-layout-and-key-settings)
 4. [MCP strategy: connectors, local servers, and context cost](#mcp-strategy-connectors-local-servers-and-context-cost)
-5. [Adaptive MCP profiles per project](#adaptive-mcp-profiles-per-project)
-6. [Multi-model orchestration: Codex, Gemini, and quota routing](#multi-model-orchestration-codex-gemini-and-quota-routing)
+5. [Per-project MCP defaults, and letting Claude turn servers on](#per-project-mcp-defaults-and-letting-claude-turn-servers-on)
+6. [Multi-model orchestration: Codex, Gemini, Grok, and quota routing](#multi-model-orchestration-codex-gemini-grok-and-quota-routing)
 7. [Skills: loading, descriptions, and retirement](#skills-loading-descriptions-and-retirement)
 8. [Subagents: model pinning, return formats, and nesting](#subagents-model-pinning-return-formats-and-nesting)
 9. [Rules, skills, and hooks as enforcement layers](#rules-skills-and-hooks-as-enforcement-layers)
@@ -39,7 +39,7 @@ I treat Claude Code as an operating layer that sits between me and every tool I 
 - **Context persists:** Claude Code's auto-memory (a `MEMORY.md` index plus one file per fact) carries preferences and project facts between sessions, and a task tracker carries active work. I re-explain nothing.
 - **Proactive surfacing:** a daily-briefing skill pulls new mail, unanswered sent mail, the calendar, and open commitments into one ranked list before I ask.
 - **Parallel by default:** independent tasks go to subagents in one message, and the agent that researches a piece of content also writes it.
-- **Several model families:** Claude orchestrates; GPT (through the Codex CLI) and Gemini handle cross-family review, large-file synthesis, and Google Search grounding.
+- **Several model families:** Claude orchestrates; GPT (through the Codex CLI), Gemini (through the Antigravity CLI), and Grok handle cross-family review, large-file synthesis, and live web research.
 
 ## Three-layer architecture: personal repo, team template, org plugin
 
@@ -226,69 +226,98 @@ The same route works for any slash command the model needs in its own session. T
 - **Compacting at a natural break:** A UserPromptSubmit hook reads the last turn's token usage from the transcript (input, cache-read and cache-creation tokens). Past 250k it prints one `CONTEXT <n>k` line. The model then compacts at the end of a turn that finished a piece of work, and passes `/compact` instructions naming what the summary must keep. The automatic compaction stays as a backstop, but it tends to fire in the middle of something.
 - **Moving the conversation to a second login:** When the quota line says the work account is nearly spent, a detached script does four things. It types `/compact`, but only at 200k or more, because a bare session already carries about 110k of system prompt and tool definitions. It types `/exit` and waits for the process to end. At the shell it types the other account's launcher with `--resume <session id>` and the original flags. Then it checks that the statusline names the new account. The script has to double-fork, or `/exit` takes it down with the session.
 
-## Multi-model orchestration: Codex, Gemini, and quota routing
+## Multi-model orchestration: Codex, Gemini, Grok, and quota routing
 
-Claude Code orchestrates four model families: Claude (subscription), GPT through the Codex CLI (ChatGPT subscription), Gemini through `gemini -p` (free API tier, Flash only) and Google's Antigravity CLI `agy` (Google subscription), and Grok through an MCP wrapper (API-billed). Subscriptions are rate-limited, so routing follows a quota signal described below.
+Claude Code runs the show, and it hands work to three other model families on their own subscriptions: GPT through the Codex CLI on my ChatGPT plan, Gemini through Google's Antigravity CLI (`agy`) on Google AI Ultra, and Grok through xAI's Grok Build CLI (`grok`) on SuperGrok. I've got two Claude logins on top of that. Each plan has its own rate limits, so where work goes depends on the quota line further down.
 
-Three tiers of access:
-
-- **MCP tools, inline:** Gemini chat with Google Search grounding, Gemini image and video generation (API-billed), Grok for X context. Structured, low overhead.
-- **CLI workers, file-heavy:** a CLI model reads files itself, reasons independently, and returns only a summary. When `gemini -p` reads 15 files and returns 200 words, Claude ingests 200 words.
-- **Combined workshopping:** the same prompt through several models, then a synthesis of where they diverge. Useful for strategy calls, voice comparisons in drafting, and tiebreaks.
+Most of the payoff is in file-heavy jobs. A worker CLI opens the files itself, thinks on its own, and sends back a summary, so if it reads 15 files and returns 200 words, Claude only takes in the 200. The rest is workshopping: I run one prompt through two or three models and look at where they split, which helps on strategy calls, voice comparisons in drafts, and tiebreaks. A few image jobs still go through an API-billed Gemini MCP server instead, when they need a model agy doesn't offer.
 
 ```bash
-# Gemini CLI, Flash on the free API tier. @file refs go INSIDE the prompt
-# and must sit within the current workspace.
-gemini -p "summarize @doc1.md and @doc2.md into 5 bullets"
-
-# Antigravity CLI: Gemini 3.1 Pro and other models on a Google subscription.
-# Tight weekly quota, so use it for second opinions.
-agy --model "Gemini 3.1 Pro (High)" -p "<prompt>"
-
-# Codex CLI: always through the wrapper, which owns every flag.
+# Codex CLI on the ChatGPT subscription.
 codex-run.sh review "<full-context prompt>"
-# The last stdout line is OUT=<file>. Read that file. Piping Codex stdout through
-# head or tail once silently truncated a real finding.
+
+# Antigravity CLI on a Google AI subscription: Gemini 4 Neon by default,
+# Carbon one rung up, Hydrogen for mechanical work.
+agy-run.sh review "<full-context prompt>"
+agy-run.sh --escalate review "<full-context prompt>"   # Carbon instead of Neon
+
+# Grok Build CLI on SuperGrok, read-only by construction.
+grok-run.sh research "<what changed this week, with sources>"
 ```
 
-**Gemini free-tier limits:** Google deprecated the free Code Assist login that `gemini -p` used, and on 2026-07-01 it began erroring. The fix was setting `security.auth.selectedType` to `gemini-api-key` in `~/.gemini/settings.json`. The free API tier is Flash-only and trains on prompts, with human review possible, so confidential data stays out of it unless billing is on.
+The three wrappers work the same way. The model picks a class and the script owns every flag. The last stdout line is `OUT=<file>`, and the answer lives in that file. I always read the file, because piping a worker's output through `tail` once chopped off a real finding with no error at all. A failed run exits non-zero. agy and grok write the reason into OUT, and Codex prints it to stderr. If you start with `--session`, the wrapper prints `SESSION=<id>`, and `--resume <id>` picks the conversation back up later. The scripts are in the [delegation kit](https://github.com/alectivism/cross-model-agent-delegation).
+
+These CLIs need the network and write to their own config folders, so you can't nest them inside another tool's sandbox. Call `agy` or `grok` from a Codex session in Codex's standard workspace sandbox and both exit 1: agy can't write `~/.gemini`, and grok can't start its own macOS sandbox inside Codex's. I run Codex with full access, so I only hit this in testing.
 
 ### Codex CLI through a wrapper
 
-The model classifies the task into one enum; a script owns every flag. `codex-run.sh <class>` maps each class to a tier and effort, and a resolver picks the newest model of each family from Codex's live catalog (`~/.codex/models_cache.json`) at call time. Full scripts are in the [delegation kit](https://github.com/alectivism/cross-model-agent-delegation).
+`codex-run.sh <class>` maps each class to a tier and an effort level. When it runs, a resolver reads Codex's live catalog (`~/.codex/models_cache.json`) and grabs the newest model in each family, so I don't touch anything when OpenAI ships a new GPT.
 
-| Class | Tier / effort | Model on 2026-09-30 |
+| Class | Tier / effort | Model on 2026-12-06 |
 |---|---|---|
-| `review` | frontier / medium | GPT-6 Astra (`gpt-6-astra`); its Codex credit rate is 5x GPT-6.1 Sol per uncached token |
-| `hardest` | frontier / high | GPT-6 Astra |
-| `implement`, `explore`, `ingest`, `prose` | standard / medium | GPT-6.1 Sol (`gpt-6.1-sol`) |
+| `review` | frontier / medium | GPT-6.2 Astra (`gpt-6.2-astra`) |
+| `hardest` | frontier / high | GPT-6.2 Astra |
+| `implement`, `explore`, `ingest`, `prose` | standard / medium | GPT-6.2 Sol (`gpt-6.2-sol`) |
 | `commit` | fast / low | GPT-6 Luna (`gpt-6-luna`); I override it to Sol with `CODEX_FAST_FAMILY=sol` |
 
-Details that each cost a failure to learn:
+It matches on family name because ranking burned me. On 2026-09-22 the catalog put Sol above Astra, and my old rank-based resolver quietly swapped the frontier and standard tiers. I keep the frontier tier for `review` and `hardest` because it's pricey. On 2026-09-30, GPT-6 Astra cost five times GPT-6.1 Sol's Codex credits per uncached token, and on 2026-12-06 GPT-6.2 Astra cost four times GPT-6.2 Sol.
 
-- **Resolve by family name:** resolving tiers by catalog rank swapped frontier and standard on 2026-09-22, when the catalog listed Sol above Astra.
-- **Escalate on evidence:** `--escalate` lifts a class one rung. Medium is the default; going past high needs a specific observed failure.
-- **Refuse the priority service tier:** it bills 2.5x included subscription usage (2x on purchased credits), and OpenAI publishes no Fast-mode speedup figure for GPT-6 (Astra Ultrafast is documented at up to 8x). The wrapper pins `service_tier="default"` and exits with an error on `--priority`. Answers are pinned to low verbosity.
-- **`--ignore-user-config` is the cold-start fix:** TOML table overrides merge, so `-c 'mcp_servers={}'` changes nothing, and `codex mcp list -c 'mcp_servers={}'` still lists every server (found 2026-07-15). `--ignore-user-config` skips `$CODEX_HOME/config.toml`, so the MCP servers and plugins defined there never start, while auth still resolves through `CODEX_HOME`. The side effect: Codex workers have no MCP tools, so the prompt must carry full context. It is not a filesystem boundary; the sandbox flag is what restricts writes.
-- **Block the raw path:** a PreToolUse hook (`codex-guard.sh`) denies any Bash call to `codex exec` that bypasses the wrapper.
+Most classes run at medium effort. `commit` runs at low and `hardest` at high. `--escalate` bumps a class up a rung, and I use it after a failure or when a wrong answer would set off something I can't undo; only `hardest --escalate` reaches xhigh. If a model doesn't support the effort I asked for, the wrapper takes the closest supported level below it instead of jumping to the top.
+
+The priority service tier (Fast mode in the Codex app, `--priority` on the wrapper) bills 2x included usage on GPT-6.2 and 2.5x on older models, and OpenAI's docs say it runs GPT-6.2 Astra about 1.5 times as fast (Codex's own model catalog says 2x). Background work doesn't need the speed, so the wrapper sets `service_tier` on every call and usually refuses `--priority`. December 2026 is different. A promotion makes priority free on my plan, so the wrapper sends it through 2026-12-31, and a date check shuts that off on 2027-01-01. I pin verbosity to low as well, so a catalog change can't quietly make every answer longer.
+
+Cold starts took a separate fix. A Codex run that inherited my MCP and plugin config took minutes just to start. TOML table overrides merge, so `-c 'mcp_servers={}'` did nothing; on 2026-07-15, `codex mcp list -c 'mcp_servers={}'` still showed every server. `--ignore-user-config` skips `$CODEX_HOME/config.toml` entirely, so none of those servers or plugins start, and auth still works through `CODEX_HOME`. The trade-off is that Codex workers have no MCP tools, so the prompt has to carry everything. Writes are still limited by the sandbox flag. And a PreToolUse hook (`codex-guard.sh`) blocks Bash calls that run `codex exec` directly, unless the command starts with `CODEX_RAW=1`, which I keep for flags the wrapper can't express.
+
+### Gemini through the Antigravity CLI
+
+Google retired the Gemini CLI on 2026-06-18, which killed the free-tier `gemini -p` setup this section used to describe. On my Mac, `gemini` is now just a shim that launches `agy`. agy signs in with a regular Google account, never an API key, and `agy-run.sh` maps classes to models like this:
+
+| Class | Model | With `--escalate` |
+|---|---|---|
+| `review` | Gemini 4 Neon (High) | Gemini 4 Carbon (High) |
+| `prose` | Neon (Medium) | Neon (High) |
+| `hardest` | Carbon (High) | already the top rung |
+| `task` | Orchestrator: Neon plans, Hydrogen executes | Orchestrator with Carbon planning |
+| `fast` | Gemini 4 Hydrogen (Low) | Hydrogen (Medium) |
+| `image` | Neon (Medium) writes the image prompt | Carbon (High) |
+
+Neon handles most of it. Carbon is Google's strongest model and eats the most of the shared Gemini quota, so I only use it for `hardest` or when I pass `--escalate`. Images threw me at first. agy draws every image with Nano Banana 2 no matter which model you choose. The model you pick writes a brief, and agy's built-in image subagent turns it into the final prompt, so a stronger model only buys a more careful brief. That's why `image` runs on Neon.
+
+agy can edit files, too. By default the wrapper drops it into an empty temp folder, and `-C` points it at a real one, so for reviews I hand it a scratch copy and leave bulk edits to Codex.
+
+agy's `/usage` report shows two separate pools, one for Gemini and one for Claude and GPT, and the second one serves the same Opus 5.5 without touching either of my Claude logins. On 2026-12-06 a short `agy-run.sh --model claude-opus-5-5-medium review` call used 0.19% of that pool's week, and the Gemini pool didn't budge. So when both my Claude logins are running low, a self-contained Claude review goes there instead of getting skipped. agy doesn't give those models skills, MCP servers, or `CLAUDE.md`, so the prompt has to carry everything.
+
+### Grok through the Grok Build CLI
+
+Grok runs on my SuperGrok login. The wrapper strips every `*_KEY` and `*_TOKEN` variable before calling grok, because until you first log in, grok will fall back to `XAI_API_KEY` and bill the API. With the variables gone, an expired login just fails. It picks the newest plain `grok-X.Y` (4.7 as I write this) and rechecks once a day.
+
+Grok can't change my files. It gets `read_file`, `grep`, and `list_dir` (plus `web_fetch` in `research`), has no MCP, and runs in grok's read-only macOS Seatbelt profile, which still lets it write its own `~/.grok` state and temp files. On first launch grok imported my Claude Code hooks and rules, so the wrapper runs it from a temp folder it has never trusted, and none of that loads. `research` turns on web and X search. A high-effort review of a folder once took 16 minutes and about 1% of my week, so I run those in the background.
 
 ### Quota-aware routing
 
-A `UserPromptSubmit` hook injects one line per turn, and the wrapper prints a fresh one after every Codex call:
+A `UserPromptSubmit` hook adds one line to every turn, and each wrapper prints it again after a run. The Codex and Grok wrappers refresh their own reading first; agy's comes from a cache that refreshes once it's more than 15 minutes old. The percentages show how much is used, then the time until reset:
 
 ```
-QUOTA claude 5h 44%/4h00m 7d 57%/15h50m H=0.70 TIGHT | codex 33%/3d22h H=1.19 OPEN age=0m | prefer=codex
+QUOTA claude 5h 21%/2h28m 7d 79%/2d12h H=0.58 TIGHT | codex 45%/3d7h H=1.16 OPEN age=5m | agy 5h 1.9%/3h37m 7d 0.9%/6d22h | grok 7d 5%/2d17h | personal 7d 51%/1d19h H=1.89 OPEN | prefer=codex | delegate=personal
 ```
 
-- **`H` is a pace ratio:** remaining quota divided by the remaining fraction of the window, capped at 3. Below 1 means running hot. A platform's `H` is its minimum across buckets, so Claude's usually comes from the 5-hour bucket.
-- **States:** `OPEN`; `TIGHT` (under 25% left in some bucket, or `H` below 0.7); `CLOSED` (under 10% left); `UNKNOWN`.
-- **`prefer=codex`:** divertible subagent work (summarization, review, bulk edits, repo search) moves to Codex or `gemini -p`, and the remaining Claude subagents run on Sonnet or Haiku. **`prefer=claude`** keeps Codex for `review` and `hardest` only. A platform must lead by 1.25x to flip `prefer`, which stops it flapping turn to turn.
-- **Pinned work ignores quota:** anything in my voice, anything needing live MCP, and anything needing the conversation's context stays on Claude, because Codex workers have none of those.
-- **Blind spot:** Claude Code exposes only the `five_hour` and `seven_day` buckets, and the per-model weekly limit that `/usage` shows is invisible to the CLI, so Claude's `H` is optimistic. Past 70% on 7d, check `/usage` before a large fan-out.
+Every segment comes from that platform's own usage report, read without a model call. The flags at the end are instructions the model follows from a rules file. Nothing enforces them.
+
+`H` is a pace ratio, the share left divided by the share of the window left, capped at 3. Under 1, I'm burning faster than the window refills. A platform's `H` is its worst bucket; in this example Claude's comes from the week, where 21% left with 36% of the week to go works out to 0.58. `TIGHT` means some bucket is under 25% left or `H` is under 0.7. `CLOSED` means under 10% left or a hard limit the platform reports, and a Claude or Codex meter that can't be read shows `UNKNOWN`. `age=` is how old the Codex reading is.
+
+Three flags change where work goes:
+
+- `prefer=codex` sends work that can move (summaries, reviews, bulk edits, repo search) to Codex or `agy-run.sh fast`, and whatever Claude subagents are left run on Sonnet or Haiku. `prefer=claude` keeps Codex to `review` and `hardest`. Normally a platform has to be ahead by 1.25x to flip the flag, so it doesn't bounce back and forth every turn. When Claude is closed or its 5-hour window is 75% used, and Codex is open, the flag goes to Codex right away.
+- `delegate=personal` means my personal login has room while my work login is tight, or its 5-hour window is at least 20% used and on pace to run out before it resets (50% at any pace). Claude subagent work then runs on my personal login through `personal-run.sh` (see [A second Claude login, same configuration](#a-second-claude-login-same-configuration)). If that one's low too, self-contained reviews go to Opus inside agy.
+- The `agy` and `grok` segments don't set any flag. I look at them when I'm deciding who gets a second opinion.
+
+Some work never moves, whatever the quota says. Anything that needs live MCP or this conversation's context stays on Claude, since the other workers have neither. Same for anything in my voice: the other models critique drafts and suggest wording, but Claude writes what goes out.
+
+Claude's own meter has a blind spot. Claude Code only exposes the `five_hour` and `seven_day` buckets, and the per-model weekly limit you see in `/usage` doesn't show up in the CLI, so Claude's `H` looks better than it is. Once the week passes 70%, I check `/usage` before any big fan-out.
 
 ### Cross-family review
 
-Consequential checks (adversarial reviews, second opinions, research that feeds a decision) run twice with the same brief: one Claude agent and one Codex run (`review` for critique, `explore --web` for research). Where they agree, confidence goes up. Where they disagree, the disagreement is the finding, because two models from one family tend to agree on the same mistakes.
+For anything consequential, like an adversarial review or research that's going to drive a decision, I send the same brief to a Claude agent and to Codex (`review` to critique, `explore --web` to research). Models from one family make the same mistakes. So Claude and GPT agreeing counts for more with me than two Claudes agreeing, and when they disagree, that's where I dig. On writing I add Neon as a third reader. Grok gets a vote too when the stakes are high, or when one of the others is low on quota.
 
 ## Skills: loading, descriptions, and retirement
 
@@ -452,7 +481,7 @@ I moved off blanket `bypassPermissions` to `defaultMode: auto` with a curated al
 
 Rules that must hold for every person and every session (hard `deny` entries for `rm -rf /`, reads of `.env` or `~/.ssh`, `ask` on force pushes) belong in server-managed settings set by an admin in the Claude admin console, which apply to every session. Claude Code caches them locally as `~/.claude/remote-settings.json` (or `{}` when the organization has none), checks for updates at startup and hourly, and deletes the cache on logout. Edit the admin console, never the cache.
 
-**Deny refuses; ask prompts.** A `deny` match is refused with no prompt, even when the person at the keyboard would approve. A managed policy I tested denied `rm` against whole path classes (`~/.claude`, `~/Library`, cloud-sync folders, `.git`), and it silently blocked a temp-file cleanup I had asked for. Moving those rules to `ask` fixed it: per the docs, `ask` still prompts in auto mode and matches any subcommand of a compound command. Keep `deny` for targets nobody should approve on reflex: `/`, `~`, `~/.ssh`, `~/.aws`, `sudo rm`, world-writable `chmod`, and secret reads written as `**/.env` so they match at any depth. The docs also state that Bash rules are not a security boundary: the same deletion via `mv` to the Trash isn't matched.
+**Deny versus ask:** a `deny` match is refused with no prompt, even when the person at the keyboard would approve. A managed policy I tested denied `rm` against whole path classes (`~/.claude`, `~/Library`, cloud-sync folders, `.git`), and it silently blocked a temp-file cleanup I had asked for. Moving those rules to `ask` fixed it: per the docs, `ask` still prompts in auto mode and matches any subcommand of a compound command. Keep `deny` for targets nobody should approve on reflex: `/`, `~`, `~/.ssh`, `~/.aws`, `sudo rm`, world-writable `chmod`, and secret reads written as `**/.env` so they match at any depth. The docs also state that Bash rules are not a security boundary: the same deletion via `mv` to the Trash isn't matched.
 
 ### Secrets live in a password manager
 
@@ -486,7 +515,7 @@ A custom script replaces the default statusline. It is the most-glanced-at part 
 
 **Staleness:** `rate_limits` refreshes only on an API response, so an idle session's snapshot freezes. When a window lapses during idle time the script prints `now` instead of a misleading `0m`.
 
-**A snapshot froze for seven weeks without an error.** Several sessions rendered at once, all writing the same `usage-snapshot.json.tmp` before renaming it, and one render left trailing junk in the file. From then on `jq --argjson` rejected the previous snapshot on every render, so nothing was written and the routing line read `UNKNOWN`. The fix: a unique `mktemp` file per render, and an unreadable previous snapshot treated as empty. Eight simultaneous renders now leave valid JSON.
+**Silent freeze:** a snapshot froze for seven weeks without an error. Several sessions rendered at once, all writing the same `usage-snapshot.json.tmp` before renaming it, and one render left trailing junk in the file. From then on `jq --argjson` rejected the previous snapshot on every render, so nothing was written and the routing line read `UNKNOWN`. The fix: a unique `mktemp` file per render, and an unreadable previous snapshot treated as empty. Eight simultaneous renders now leave valid JSON.
 
 **The remote-control badge is core UI:** the `/rc` indicator is drawn by Claude Code, and its state is absent from the statusline's stdin, so the script cannot recolor or hide it. When it wrapped onto a third line, the fix was compressing line 1: merge model and effort, drop the context percentage, strip "(1M context)" from the model name, and truncate long branch names (the branch segment has since been dropped).
 
@@ -574,7 +603,7 @@ Self-review fails because a model that just wrote something defends its own choi
 
 1. **`red-teamer` agent** (Opus 5.5, effort high): one critic for plans, architecture, and decisions, run before code exists, when flaws are cheap.
 2. **`war-council` skill:** named personas critique in parallel, and the orchestrator reconciles their findings. For consequential calls on spend, hiring, positioning, or program direction.
-3. **Cross-model review** (`codex-run.sh review`): GPT-6 Astra reviewing Claude's diff, told to refute it. For consequential calls, run tiers 1 and 3 in parallel on the same brief.
+3. **Cross-model review** (`codex-run.sh review`): GPT-6.2 Astra reviewing Claude's diff, told to refute it. For consequential calls, run tiers 1 and 3 in parallel on the same brief.
 
 **Make the critic terminate:** "Find the problems" is unbounded: a critic will always find some, including invented ones, and never signals completion. Since 2026-08-03 both `red-teamer` and `war-council` instead state what must be true for the plan to be correct (facts that must hold, people who must act, dependencies that must exist, numbers that must land in a range) and mark each condition supported, unsupported, or unknown. That is a bounded checklist with a stopping rule, and a condition nobody could challenge counts as a green light.
 
@@ -597,7 +626,7 @@ Prompts worth reusing:
 
 5. **Several model families beat one.** Gemini brings Google Search grounding and a 1M-token window for large-file synthesis; GPT through Codex catches different bugs in review; in my use through September 2026, Claude had the deepest tool integration.
 6. **CLI offloading is context economics.** When Gemini reads 15 files and returns 200 words, Claude ingests 200 words. Model quality is a separate question.
-7. **Subscriptions are rate-limited.** Codex and `gemini -p` add no marginal charge within included subscription allowances, but every platform has windows that bind, Claude's 5-hour bucket most often. The QUOTA line turns that into a routing signal.
+7. **Subscriptions are rate-limited.** Codex, agy, and grok add no marginal charge within included subscription allowances, but every platform has windows that bind, Claude's 5-hour bucket most often. The QUOTA line turns that into a routing signal.
 
 ### Workflow
 
