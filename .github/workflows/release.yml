@@ -1,7 +1,7 @@
 # Publishes a dated GitHub release (YYYY.MM.DD, with .2, .3 for a second or
 # third release that day) whenever README.md changes on main, so each published
 # state of the playbook has a tag and a list of what changed. Nothing to bump:
-# the date is the version. A commit that already has a tag is skipped.
+# the date is the version. A run with no README change since the last tag is skipped.
 name: release
 
 on:
@@ -36,6 +36,11 @@ jobs:
             echo "HEAD is already released as $(git tag --points-at HEAD | head -1); nothing to do."
             exit 0
           fi
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$prev" ] && git diff --quiet "$prev" HEAD -- README.md; then
+            echo "README.md is unchanged since $prev; nothing to release."
+            exit 0
+          fi
           base=$(date -u +%Y.%m.%d)
           tag="$base"
           n=2
@@ -43,7 +48,6 @@ jobs:
             tag="$base.$n"
             n=$((n + 1))
           done
-          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
           {
             echo "**Commits:**"
             if [ -n "$prev" ]; then
