@@ -1,0 +1,59 @@
+# Publishes a dated GitHub release (YYYY.MM.DD, with .2, .3 for a second or
+# third release that day) whenever README.md changes on main, so each published
+# state of the playbook has a tag and a list of what changed. Nothing to bump:
+# the date is the version. A commit that already has a tag is skipped.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - README.md
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Tag and release today's version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git tag --points-at HEAD)" ]; then
+            echo "HEAD is already released as $(git tag --points-at HEAD | head -1); nothing to do."
+            exit 0
+          fi
+          base=$(date -u +%Y.%m.%d)
+          tag="$base"
+          n=2
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do
+            tag="$base.$n"
+            n=$((n + 1))
+          done
+          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          {
+            echo "**Commits:**"
+            if [ -n "$prev" ]; then
+              git log --first-parent --reverse --format='- %s' "$prev..HEAD"
+            else
+              git log --first-parent --reverse --format='- %s'
+            fi
+            if [ -n "$prev" ]; then
+              echo
+              echo "Full changelog: https://github.com/$REPO/compare/$prev...$tag"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notes.md" --latest
