@@ -237,7 +237,7 @@ Most of the payoff is in file-heavy jobs. A worker CLI opens the files itself, t
 codex-run.sh review "<full-context prompt>"
 
 # Antigravity CLI on a Google AI subscription: Gemini 4 Neon by default,
-# Carbon one rung up, Hydrogen for mechanical work.
+# Carbon one rung up, the fast tier (Gemini Helium) for mechanical work.
 agy-run.sh review "<full-context prompt>"
 agy-run.sh --escalate review "<full-context prompt>"   # Carbon instead of Neon
 
@@ -278,7 +278,7 @@ Google retired the Gemini CLI on 2026-06-18, which killed the free-tier `gemini 
 | `prose` | Neon (Medium) | Neon (High) |
 | `hardest` | Carbon (High) | already the top rung |
 | `task` | Orchestrator: Neon plans, Hydrogen executes | Orchestrator with Carbon planning |
-| `fast` | Gemini 4 Hydrogen (Low) | Hydrogen (Medium) |
+| `fast` | Gemini Helium (Low) | Helium (Medium) |
 | `image` | Neon (Medium) writes the image prompt | Carbon (High) |
 
 Neon handles most of it. Carbon is Google's strongest model and eats the most of the shared Gemini quota, so I only use it for `hardest` or when I pass `--escalate`. Images threw me at first. agy draws every image with Nano Banana 2 no matter which model you choose. The model you pick writes a brief, and agy's built-in image subagent turns it into the final prompt, so a stronger model only buys a more careful brief. That's why `image` runs on Neon.
