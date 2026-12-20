@@ -1,10 +1,11 @@
 # Claude Code Playbook
 
-I'm Alec Foster, Chief Agent Officer & Responsible AI Lead at the Marketing + Media Alliance (MMA). This is the Claude Code setup I run every day, written for experienced users and for people configuring Claude Code for a team: the architecture, the settings and the reasons behind them, the multi-model routing, and 37 lessons that each cost something to learn. It is extracted from my private setup notes with everything organization-specific removed. Facts are dated: version-sensitive claims carry the version and date they were checked, and the baseline is Claude Code 2.1.286 and codex-cli 0.159.2 on 2026-09-30. The multi-model section was rechecked on 2026-12-06 with Claude Code 2.1.337, codex-cli 0.169.0, agy 1.5.25, and grok 1.0.100.
+I'm Alec Foster, Chief Agent Officer & Responsible AI Lead at the Marketing + Media Alliance (MMA). This is the Claude Code setup I run every day, written for experienced users and for people configuring Claude Code for a team: the architecture, the settings and the reasons behind them, the multi-model routing, and 37 lessons that each cost something to learn. It is extracted from my private setup notes with everything organization-specific removed. Facts are dated: version-sensitive claims carry the version and date they were checked, and the baseline is Claude Code 2.1.286 and codex-cli 0.159.2 on 2026-09-30. The multi-model section was rechecked on 2026-12-06 with Claude Code 2.1.337, codex-cli 0.169.0, agy 1.5.25, and grok 1.0.100. The cmux section and the model catalog were added on 2026-12-20 (cmux 0.65.2, codex-cli 0.178.0).
 
 Related public repos:
 
-- **[cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation):** the delegation kit described in the multi-model section, with the Codex, Gemini, and Grok wrapper scripts, plus the two-login setup described below.
+- **[cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation):** the delegation kit described in the multi-model section, with the Codex, Gemini, and Grok wrapper scripts, the model catalog, plus the two-login setup described below.
+- **[cmux-agent-chats](https://github.com/alectivism/cmux-agent-chats):** the cmux sidebars and the optional Alfred workflow from the [cmux section](#cmux-sidebars-a-launcher-and-commands-the-model-types).
 - **[MAVEN](https://github.com/alectivism/maven-template):** my AI chief-of-staff template for Claude Code.
 - **[organization-ai-skills](https://github.com/alectivism/organization-ai-skills):** a skill pack for organizations rolling Claude out to staff.
 
@@ -24,10 +25,11 @@ A styled version with a section map lives at [alecfoster.com/tools/claude-code-p
 10. [Permissions, secrets, and the security model](#permissions-secrets-and-the-security-model)
 11. [Statusline for rate limits and context](#statusline-for-rate-limits-and-context)
 12. [Remote control, notifications, and agent teams](#remote-control-notifications-and-agent-teams)
-13. [Memory and session continuity](#memory-and-session-continuity)
-14. [Verification and adversarial review](#verification-and-adversarial-review)
-15. [Lessons learned](#lessons-learned)
-16. [License](#license)
+13. [cmux: sidebars, a launcher, and commands the model types](#cmux-sidebars-a-launcher-and-commands-the-model-types)
+14. [Memory and session continuity](#memory-and-session-continuity)
+15. [Verification and adversarial review](#verification-and-adversarial-review)
+16. [Lessons learned](#lessons-learned)
+17. [License](#license)
 
 ---
 
@@ -164,7 +166,7 @@ Rules I follow:
 Every enabled server costs context. On 2.1.286, MCP tool schemas are deferred: the session sees tool names, and full JSON schemas load on demand through the `ToolSearch` tool. That makes a large roster affordable, but the name list itself still grows with each server, and plugins still load their commands, agents, and skill descriptions into every session. Two consequences:
 
 - **Prune plugins aggressively:** I keep 6 marketplace plugins enabled (feature-dev, code-review, code-simplifier, commit-commands, claude-md-management, claude-code-setup) and toggle the rest per project. LSP plugins (TypeScript, Pyright, and others) stay off by default and turn on only in coding profiles.
-- **Strip MCP from headless worker processes:** a Codex run inheriting my MCP and plugin config took minutes to cold-start. The fix is `--ignore-user-config` (see the [Codex section](#codex-cli-through-a-wrapper)); the obvious-looking `-c 'mcp_servers={}'` does nothing.
+- **Strip MCP from headless worker processes:** a Codex run inheriting my MCP and plugin config took minutes to cold-start. The fix starts with `--ignore-user-config`, and since codex-cli 0.177.4 it also takes turning off Codex's built-in app, plugin, computer-use, browser and web-search features (see the [Codex section](#codex-cli-through-a-wrapper)); the obvious-looking `-c 'mcp_servers={}'` does nothing.
 
 ### Two accounts on one service: the URL collision
 
@@ -266,7 +268,7 @@ Most classes run at medium effort. `commit` runs at low and `hardest` at high. `
 
 The priority service tier (Fast mode in the Codex app, `--priority` on the wrapper) bills 2x included usage on GPT-6.2 and 2.5x on older models, and OpenAI's docs say it runs GPT-6.2 Astra about 1.5 times as fast (Codex's own model catalog says 2x). Background work doesn't need the speed, so the wrapper sets `service_tier` on every call and usually refuses `--priority`. December 2026 is different. A promotion makes priority free on my plan, so the wrapper sends it through 2026-12-31, and a date check shuts that off on 2027-01-01. I pin verbosity to low as well, so a catalog change can't quietly make every answer longer.
 
-Cold starts took a separate fix. A Codex run that inherited my MCP and plugin config took minutes just to start. TOML table overrides merge, so `-c 'mcp_servers={}'` did nothing; on 2026-07-15, `codex mcp list -c 'mcp_servers={}'` still showed every server. `--ignore-user-config` skips `$CODEX_HOME/config.toml` entirely, so none of those servers or plugins start, and auth still works through `CODEX_HOME`. The trade-off is that Codex workers have no MCP tools, so the prompt has to carry everything. Writes are still limited by the sandbox flag. And a PreToolUse hook (`codex-guard.sh`) blocks Bash calls that run `codex exec` directly, unless the command starts with `CODEX_RAW=1`, which I keep for flags the wrapper can't express.
+Cold starts took a separate fix. A Codex run that inherited my MCP and plugin config took minutes just to start. TOML table overrides merge, so `-c 'mcp_servers={}'` did nothing; on 2026-07-15, `codex mcp list -c 'mcp_servers={}'` still showed every server. `--ignore-user-config` skips `$CODEX_HOME/config.toml` entirely, so the servers and plugins configured there don't start, and auth still works through `CODEX_HOME`. It is not fully headless, though: on codex-cli 0.177.4 (2026-12-13) ChatGPT connectors (over 1,800 tools), bundled plugin servers, computer use and web search still loaded. By default the wrapper now turns off every feature whose name contains apps, plugin, computer or browser, confirms each one reads false in `codex features list` before it sends the prompt (exit 3 otherwise), and sets `-c 'web_search="disabled"'`. `--web` turns search back on, and `--apps <names>` turns on only the read-only tools of the connectors you name. The trade-off is that Codex workers have no MCP tools unless I name connectors with `--apps`, so the prompt has to carry everything. Writes are still limited by the sandbox flag. And a PreToolUse hook (`codex-guard.sh`) blocks Bash calls that run `codex exec` directly, unless the command starts with `CODEX_RAW=1`, which I keep for flags the wrapper can't express.
 
 ### Gemini through the Antigravity CLI
 
@@ -318,6 +320,14 @@ Claude's own meter has a blind spot. Claude Code only exposes the `five_hour` an
 ### Cross-family review
 
 For anything consequential, like an adversarial review or research that's going to drive a decision, I send the same brief to a Claude agent and to Codex (`review` to critique, `explore --web` to research). Models from one family make the same mistakes. So Claude and GPT agreeing counts for more with me than two Claudes agreeing, and when they disagree, that's where I dig. On writing I add Neon as a third reader. Grok gets a vote too when the stakes are high, or when one of the others is low on quota.
+
+### A model catalog instead of copied model facts
+
+By December the same model facts lived in at least seven places: the kit's price table (last read in September), wrapper pins, Codex agent files, the org plugin's templates, two apps' model settings and an eval issue. Each copy drifted on its own schedule. The kit now keeps one file, [`models/catalog.json`](https://github.com/alectivism/cross-model-agent-delegation/blob/main/models/catalog.json), with each model's slug and kit roles plus, where known, its list price, release date and independent scores; every price and score carries its source URL and the date it was read. The kit README's price and benchmark tables are generated from it, CI fails if they drift, and `python3 models/catalog.py check-pins` lists slugs in the wrappers that the catalog doesn't know or marks retired.
+
+Scores are stored per model, and per effort level where the source reports one, with their cost per task, the comparison Lukas Schwab argues for in [Don't Pay Claude API Rates](https://lukasschwab.me/blog/gen/dont-pay-claude-api-rates.html): models differ so much in tokens spent per task that price per token misleads. On [Vals' Terminal-Bench 4.1](https://www.vals.ai/benchmarks/terminal-bench-4-1) (mini-swe-agent harness, effort not stated, read 2026-12-20), GPT-6.2 Sol scores 58.08% for $1.13 a test and Opus 5.5 62.12% for $13.48. Each benchmark keeps its own table, because they count cost differently: the Intelligence Index per task on a fixed panel, Terminal-Bench per test.
+
+The catalog records; it doesn't route. A daily job on my Mac (part of my private setup, built on the kit's `catalog.py add-candidate`) lists the models each CLI and API offers without a model call, and when a new ID appears it opens a pull request that adds a `candidate` stub. I fill in price and scores from primary sources, and a model reaches `trial` or `adopted` only after an eval on the real task. Within a family the wrappers still move on their own: the Codex tiers resolve to the newest release on every call, and Grok's model list refreshes daily.
 
 ## Skills: loading, descriptions, and retirement
 
@@ -546,6 +556,28 @@ Agent teams, as of 2.1.286:
 - **Display:** `teammateMode` is `in-process` by default (since 2.1.179), `auto` for split panes inside tmux or iTerm2, or `tmux` / `iterm2` to force a backend. Split panes are unsupported in Ghostty, VS Code's terminal, and Windows Terminal. The experimental flag name has churned, so check the current docs before relying on it.
 
 I run [cmux](https://github.com/manaflow-ai/cmux), a Ghostty-based macOS terminal for parallel agents. Because Ghostty lacks split-pane support, `cmux claude-teams` installs a shim `tmux` binary, sets `TMUX` and `TMUX_PANE`, and execs `claude --teammate-mode auto`, so teammates render as cmux panes while Claude Code believes it is talking to tmux. For mixed-vendor swarms, cmux's socket CLI lets agents coordinate directly: `cmux send --surface <id> "message"` types into a peer's prompt, `cmux read-screen --surface <id>` watches a peer without interrupting it, and `cmux hooks setup` wires permission requests and notifications into the cmux UI. On real tmux, add `set -g focus-events on` to `~/.tmux.conf` so Claude Code knows which pane has focus.
+
+## cmux: sidebars, a launcher, and commands the model types
+
+I run every agent chat, Claude Code or Codex or agy or Grok, as a tab in [cmux](https://cmux.com). Three pieces sit on top. The sidebars and the Alfred launcher are public in [cmux-agent-chats](https://github.com/alectivism/cmux-agent-chats), the self-typed commands in [cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation); only the state fixer below stays private. Each piece is optional and none needs the others.
+
+### Sidebars that sort chats by what needs me
+
+cmux loads custom sidebars from plain JavaScript files in `~/.config/cmux/sidebars/`. I keep four: Inbox (chats waiting on me, then running chats, then every project), Projects (one card per folder with its chats inside), Compact (one line per project with live counts and its oldest waiting chat) and a details view of the chat in front of me (state, branch, my last prompt, the latest reply, subagents, pull requests, running servers). A project is a folder, so every chat working in `~/repos/api` is grouped on one card (the card shows up to six). They read only what cmux already reports about its tabs and need no socket setting. `sidebars/build.sh` installs them, refuses to overwrite a sidebar it didn't build, and `--uninstall` removes only its own files.
+
+Two limits on cmux 0.65.2: every custom sidebar sits inside one scroll view, so the view-switcher bar at the top of each of mine scrolls away with the list, and a sidebar can't open cmux's Option-Command-F search.
+
+### When a finished chat still shows as working
+
+cmux sets a chat's state from the agent's hooks: a prompt or tool call means working, the Stop hook means idle. Three things left finished chats marked working. Pressing Esc fires no Stop hook. Some Stop hooks never reached cmux: the hook's queued fallback, `cmux hooks enqueue claude stop`, silently did nothing when cmux was slow, while the direct `cmux hooks claude stop` applied at once. And a Codex or Grok run started from a chat registers on that chat's tab and often fails to report stopping. The public sidebars handle the third: when a tab has a Claude agent, its state comes from that agent, not from the child runs it started. For the first two I run a private reconciler every 15 seconds: when cmux has had a chat working with no hook activity for 20 seconds and two screen reads 10 seconds apart show an idle prompt, it sends cmux the missing Stop. It stays private because it reads terminal screens and transcripts.
+
+### An Alfred launcher (optional)
+
+The Alfred workflow starts a chat in a project folder from one note (`agent api-server add rate limits`; a modifier key picks the agent), finds open and recently closed chats, and types a message into a chat without switching to it. It checks with `ps` that the agent, not a bare shell, is in the foreground before it types, and cmux refuses to type over unsent text. Alfred is an outside program, so cmux's Socket Control Mode has to be set to Automation first. My own copy does more (it has GPT-6.2 Sol rewrite each note into an opening prompt, and a phone page over Tailscale uses the same code), but those parts need my keys and accounts, so the public version is a separate rewrite, one Python file, on cmux's documented commands.
+
+### Commands the model types into its own session
+
+Because cmux has a socket CLI, Claude Code can type slash commands into its own chat: `/mcp enable <name>` for a server it needs (see [letting Claude turn servers on](#per-project-mcp-defaults-and-letting-claude-turn-servers-on)) or `/compact` at a natural break. It can also move the conversation to my other Claude login when one is tight, by exiting and resuming the same session under that login. The [`session-control`](https://github.com/alectivism/cross-model-agent-delegation/tree/main/for-claude-code/skills/session-control) skill in the delegation kit holds the procedure in one script, `session_ctl.py`; it waits until the chat is idle and never types over me.
 
 ## Memory and session continuity
 
