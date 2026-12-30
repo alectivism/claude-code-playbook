@@ -1,35 +1,46 @@
 # Claude Code Playbook
 
-I'm Alec Foster, Chief Agent Officer & Responsible AI Lead at the Marketing + Media Alliance (MMA). This is the Claude Code setup I run every day, written for experienced users and for people configuring Claude Code for a team: the architecture, the settings and the reasons behind them, the multi-model routing, and 37 lessons that each cost something to learn. It is extracted from my private setup notes with everything organization-specific removed. Facts are dated: version-sensitive claims carry the version and date they were checked, and the baseline is Claude Code 2.1.286 and codex-cli 0.159.2 on 2026-09-30. The multi-model section was rechecked on 2026-12-06 with Claude Code 2.1.337, codex-cli 0.169.0, agy 1.5.25, and grok 1.0.100. The cmux section and the model catalog were added on 2026-12-20 (cmux 0.65.2, codex-cli 0.178.0).
-
-Related public repos:
-
-- **[cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation):** the delegation kit described in the multi-model section, with the Codex, Gemini, and Grok wrapper scripts, the model catalog, plus the two-login setup described below.
-- **[cmux-agent-chats](https://github.com/alectivism/cmux-agent-chats):** the cmux sidebars and the optional Alfred workflow from the [cmux section](#cmux-sidebars-a-launcher-and-commands-the-model-types).
-- **[MAVEN](https://github.com/alectivism/maven-template):** my AI chief-of-staff template for Claude Code.
-- **[organization-ai-skills](https://github.com/alectivism/organization-ai-skills):** a skill pack for organizations rolling Claude out to staff.
+I'm Alec Foster, Chief Agent Officer & Responsible AI Lead at the Marketing + Media Alliance (MMA). This is the Claude Code setup I run every day, written for experienced users and for people configuring Claude Code for a team: the architecture, the settings and the reasons behind them, the multi-model routing, and 37 lessons that each cost something to learn. It is extracted from my private setup notes with everything organization-specific removed. Facts are dated: version-sensitive claims carry the version and date they were checked, and the baseline is Claude Code 2.1.286 and codex-cli 0.159.2 on 2026-09-30. The multi-model section was rechecked on 2026-12-06 with Claude Code 2.1.337, codex-cli 0.169.0, agy 1.5.25, and grok 1.0.100. The cmux section and the model catalog were added on 2026-12-20 (cmux 0.65.2, codex-cli 0.178.0). Models, commands, and the multi-model section were rechecked on 2026-12-30 with Claude Code 2.1.358, codex-cli 0.180.0, agy 1.6.6, and grok 2.0.31.
 
 A styled version with a section map lives at [alecfoster.com/tools/claude-code-playbook](https://www.alecfoster.com/tools/claude-code-playbook); this repo is the source of truth. More at [alecfoster.com](https://www.alecfoster.com).
 
+## Install the tools from this playbook
+
+Most rows are one command. `claude plugin install ... --marketplace` needs Claude Code 2.1.275 or later. For Codex, add the marketplace once with `codex plugin marketplace add alectivism/cross-model-agent-delegation`, then run the row's command; every plugin in that marketplace except `prompt-extras` installs in Codex.
+
+| What you get | Claude Code | Codex |
+|---|---|---|
+| [Delegation kit](https://github.com/alectivism/cross-model-agent-delegation): hands work to Codex, Gemini, and Grok, runs a second Claude login, keeps the model catalog, and holds the slash commands the model types into its own session ([multi-model section](#multi-model-orchestration-codex-gemini-grok-and-quota-routing)) | `claude plugin install cross-model-delegation --marketplace alectivism/cross-model-agent-delegation` | `codex plugin add cross-model-delegation@cross-model-agent-delegation` |
+| One chat that runs your other chats. Skills: `orchestrator` (keeps numbered questions waiting on you, its workers, and a log), `agent-chats` (opens, reads, messages, waits for, and closes other agent chats in cmux; macOS with cmux 0.65 or later), `home-chat` (lists the chats waiting on you, no cmux needed), `handoff` (a decision log that survives a closed chat) | `claude plugin install chat-orchestrator --marketplace alectivism/cross-model-agent-delegation` | `codex plugin add chat-orchestrator@cross-model-agent-delegation` |
+| Guards that block risky commands and key leaks | `claude plugin install agent-guards --marketplace alectivism/cross-model-agent-delegation` | `codex plugin add agent-guards@cross-model-agent-delegation` |
+| Prompt extras: the last reply survives a compaction, a list of background commands above the prompt, thumbnails of pasted images | `claude plugin install prompt-extras --marketplace alectivism/cross-model-agent-delegation` | Claude Code only |
+| Codex or ChatGPT that hands work to Claude (its main home is Codex) | `claude plugin install delegate-to-claude --marketplace alectivism/cross-model-agent-delegation` | `codex plugin add delegate-to-claude@cross-model-agent-delegation` |
+| Office skills for organizations: [organization-ai-skills](https://github.com/alectivism/organization-ai-skills), 32 skills in 6 plugins per app; these commands install `org-research` | `claude plugin install org-research --marketplace alectivism/organization-ai-skills` | `codex plugin marketplace add alectivism/organization-ai-skills && codex plugin add org-research@organization-ai-skills` |
+| [Agent Launcher](https://github.com/alectivism/agent-launcher): an Alfred workflow and four cmux sidebars ([cmux section](#cmux-sidebars-a-launcher-and-commands-the-model-types)) | Install steps in its README | Install steps in its README |
+| [MAVEN](https://github.com/alectivism/maven-template): my AI chief-of-staff template for Claude Code | Use the template on GitHub | |
+
+To take one skill into any agent, run `npx skills add alectivism/cross-model-agent-delegation --skill <name>`. That route copies the skill only: no hooks, agents or panes.
+
 ## Contents
 
-1. [Operating principles](#operating-principles)
-2. [Three-layer architecture: personal repo, team template, org plugin](#three-layer-architecture-personal-repo-team-template-org-plugin)
-3. [Configuration layout and key settings](#configuration-layout-and-key-settings)
-4. [MCP strategy: connectors, local servers, and context cost](#mcp-strategy-connectors-local-servers-and-context-cost)
-5. [Per-project MCP defaults, and letting Claude turn servers on](#per-project-mcp-defaults-and-letting-claude-turn-servers-on)
-6. [Multi-model orchestration: Codex, Gemini, Grok, and quota routing](#multi-model-orchestration-codex-gemini-grok-and-quota-routing)
-7. [Skills: loading, descriptions, and retirement](#skills-loading-descriptions-and-retirement)
-8. [Subagents: model pinning, return formats, and nesting](#subagents-model-pinning-return-formats-and-nesting)
-9. [Rules, skills, and hooks as enforcement layers](#rules-skills-and-hooks-as-enforcement-layers)
-10. [Permissions, secrets, and the security model](#permissions-secrets-and-the-security-model)
-11. [Statusline for rate limits and context](#statusline-for-rate-limits-and-context)
-12. [Remote control, notifications, and agent teams](#remote-control-notifications-and-agent-teams)
-13. [cmux: sidebars, a launcher, and commands the model types](#cmux-sidebars-a-launcher-and-commands-the-model-types)
-14. [Memory and session continuity](#memory-and-session-continuity)
-15. [Verification and adversarial review](#verification-and-adversarial-review)
-16. [Lessons learned](#lessons-learned)
-17. [License](#license)
+1. [Install the tools from this playbook](#install-the-tools-from-this-playbook)
+2. [Operating principles](#operating-principles)
+3. [Three-layer architecture: personal repo, team template, org plugin](#three-layer-architecture-personal-repo-team-template-org-plugin)
+4. [Configuration layout and key settings](#configuration-layout-and-key-settings)
+5. [MCP strategy: connectors, local servers, and context cost](#mcp-strategy-connectors-local-servers-and-context-cost)
+6. [Per-project MCP defaults, and letting Claude turn servers on](#per-project-mcp-defaults-and-letting-claude-turn-servers-on)
+7. [Multi-model orchestration: Codex, Gemini, Grok, and quota routing](#multi-model-orchestration-codex-gemini-grok-and-quota-routing)
+8. [Skills: loading, descriptions, and retirement](#skills-loading-descriptions-and-retirement)
+9. [Subagents: model pinning, return formats, and nesting](#subagents-model-pinning-return-formats-and-nesting)
+10. [Rules, skills, and hooks as enforcement layers](#rules-skills-and-hooks-as-enforcement-layers)
+11. [Permissions, secrets, and the security model](#permissions-secrets-and-the-security-model)
+12. [Statusline for rate limits and context](#statusline-for-rate-limits-and-context)
+13. [Remote control, notifications, and agent teams](#remote-control-notifications-and-agent-teams)
+14. [cmux: sidebars, a launcher, and commands the model types](#cmux-sidebars-a-launcher-and-commands-the-model-types)
+15. [Memory and session continuity](#memory-and-session-continuity)
+16. [Verification and adversarial review](#verification-and-adversarial-review)
+17. [Lessons learned](#lessons-learned)
+18. [License](#license)
 
 ---
 
@@ -126,7 +137,7 @@ What each one buys:
 
 - **`permissions.defaultMode: auto`:** runs everything on the curated `allow` list without a prompt, hard-blocks the `deny` list, and lets the auto-mode classifier decide the rest. See [Permissions](#permissions-secrets-and-the-security-model).
 - **`effortLevel: medium`:** I ran `xhigh`, then `high`, and reverted to `medium` on 2026-08-03. High effort on Opus 5 made ordinary work worse: it over-planned bounded tasks, added scope nobody asked for, and revised correct first answers. Raise effort per task with `/effort`; agents that need depth pin `effort: high` in their own frontmatter, which survives the global default.
-- **Model:** set with `/model`; there is no `model` key in my `settings.json`. On 2.1.286 the aliases `opus`, `fable`, `sonnet`, and `haiku` resolve to Opus 5.5 (`claude-opus-5-5`, my orchestrator), Fable 5.1 (`claude-fable-5-1`), Sonnet 5.5 (`claude-sonnet-5-5`), and Haiku 4.5 (`claude-haiku-4-5-20251001`). No subagent runs on Fable.
+- **Model:** set with `/model`; there is no `model` key in my `settings.json`. On 2.1.358 the aliases `opus`, `fable`, `sonnet`, and `haiku` resolve to Opus 5.6 (`claude-opus-5-6`, my orchestrator), Fable 5.2 (`claude-fable-5-2`), Sonnet 5.6 (`claude-sonnet-5-6`), and Haiku 5.5 (`claude-haiku-5-5`). No subagent runs on Fable.
 - **`CLAUDE_CODE_AUTO_COMPACT_WINDOW=1000000`:** compaction math tracks the 1M-token window instead of the 200K default.
 - **`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70`:** compaction starts at 70% of the window, leaving headroom before the summary runs.
 - **Commit attribution:** I also set `CLAUDE_CODE_SUPPRESS_SESSION_ATTRIBUTION=1`, which is undocumented (absent from the official env-var reference on 2026-09-30). The enforcement is a `git-attribution-guard.py` hook that blocks commits or PRs carrying Claude attribution.
@@ -165,7 +176,7 @@ Rules I follow:
 
 Every enabled server costs context. On 2.1.286, MCP tool schemas are deferred: the session sees tool names, and full JSON schemas load on demand through the `ToolSearch` tool. That makes a large roster affordable, but the name list itself still grows with each server, and plugins still load their commands, agents, and skill descriptions into every session. Two consequences:
 
-- **Prune plugins aggressively:** I keep 6 marketplace plugins enabled (feature-dev, code-review, code-simplifier, commit-commands, claude-md-management, claude-code-setup) and toggle the rest per project. LSP plugins (TypeScript, Pyright, and others) stay off by default and turn on only in coding profiles.
+- **Prune plugins aggressively:** I keep 2 marketplace plugins enabled globally (feature-dev and hyperframes) and turn the rest on per project. LSP plugins (TypeScript, Pyright, and others) stay off by default and turn on only in coding profiles.
 - **Strip MCP from headless worker processes:** a Codex run inheriting my MCP and plugin config took minutes to cold-start. The fix starts with `--ignore-user-config`, and since codex-cli 0.177.4 it also takes turning off Codex's built-in app, plugin, computer-use, browser and web-search features (see the [Codex section](#codex-cli-through-a-wrapper)); the obvious-looking `-c 'mcp_servers={}'` does nothing.
 
 ### Two accounts on one service: the URL collision
@@ -239,9 +250,9 @@ Most of the payoff is in file-heavy jobs. A worker CLI opens the files itself, t
 codex-run.sh review "<full-context prompt>"
 
 # Antigravity CLI on a Google AI subscription: Gemini 4 Neon by default,
-# Carbon one rung up, the fast tier (Gemini Helium) for mechanical work.
+# Carbon for the hardest work, the fast tier (Gemini Helium) for mechanical work.
 agy-run.sh review "<full-context prompt>"
-agy-run.sh --escalate review "<full-context prompt>"   # Carbon instead of Neon
+agy-run.sh --escalate review "<full-context prompt>"   # Neon at high effort
 
 # Grok Build CLI on SuperGrok, read-only by construction.
 grok-run.sh research "<what changed this week, with sources>"
@@ -255,18 +266,18 @@ These CLIs need the network and write to their own config folders, so you can't 
 
 `codex-run.sh <class>` maps each class to a tier and an effort level. When it runs, a resolver reads Codex's live catalog (`~/.codex/models_cache.json`) and grabs the newest model in each family, so I don't touch anything when OpenAI ships a new GPT.
 
-| Class | Tier / effort | Model on 2026-12-06 |
+| Class | Tier / effort | Model on 2026-12-30 |
 |---|---|---|
-| `review` | frontier / medium | GPT-6.2 Astra (`gpt-6.2-astra`) |
-| `hardest` | frontier / high | GPT-6.2 Astra |
+| `review` | frontier / medium | GPT-6.3 Astra (`gpt-6.3-astra`) |
+| `hardest` | frontier / high | GPT-6.3 Astra |
 | `implement`, `explore`, `ingest`, `prose` | standard / medium | GPT-6.2 Sol (`gpt-6.2-sol`) |
 | `commit` | fast / low | GPT-6 Luna (`gpt-6-luna`); I override it to Sol with `CODEX_FAST_FAMILY=sol` |
 
-It matches on family name because ranking burned me. On 2026-09-22 the catalog put Sol above Astra, and my old rank-based resolver quietly swapped the frontier and standard tiers. I keep the frontier tier for `review` and `hardest` because it's pricey. On 2026-09-30, GPT-6 Astra cost five times GPT-6.1 Sol's Codex credits per uncached token, and on 2026-12-06 GPT-6.2 Astra cost four times GPT-6.2 Sol.
+It matches on family name because ranking burned me. On 2026-09-22 the catalog put Sol above Astra, and my old rank-based resolver quietly swapped the frontier and standard tiers. I keep the frontier tier for `review` and `hardest` because it's pricey. On 2026-09-30, GPT-6 Astra cost five times GPT-6.1 Sol's Codex credits per uncached token, on 2026-12-06 GPT-6.2 Astra cost four times GPT-6.2 Sol, and on 2026-12-30 GPT-6.3 Astra cost four times GPT-6.2 Sol.
 
 Most classes run at medium effort. `commit` runs at low and `hardest` at high. `--escalate` bumps a class up a rung, and I use it after a failure or when a wrong answer would set off something I can't undo; only `hardest --escalate` reaches xhigh. If a model doesn't support the effort I asked for, the wrapper takes the closest supported level below it instead of jumping to the top.
 
-The priority service tier (Fast mode in the Codex app, `--priority` on the wrapper) bills 2x included usage on GPT-6.2 and 2.5x on older models, and OpenAI's docs say it runs GPT-6.2 Astra about 1.5 times as fast (Codex's own model catalog says 2x). Background work doesn't need the speed, so the wrapper sets `service_tier` on every call and usually refuses `--priority`. December 2026 is different. A promotion makes priority free on my plan, so the wrapper sends it through 2026-12-31, and a date check shuts that off on 2027-01-01. I pin verbosity to low as well, so a catalog change can't quietly make every answer longer.
+The priority service tier (Fast mode in the Codex app, `--priority` on the wrapper) bills 2x included usage on GPT-6.3 Astra, GPT-6.2 Astra, and GPT-6.2 Sol, and 2.5x on older models. Background work doesn't need the speed, so the wrapper sets `service_tier` on every call and usually refuses `--priority`. December 2026 is different. A promotion makes priority free on my plan, so the wrapper sends it through 2026-12-31, and a date check shuts that off on 2027-01-01. I pin verbosity to low as well, so a catalog change can't quietly make every answer longer.
 
 Cold starts took a separate fix. A Codex run that inherited my MCP and plugin config took minutes just to start. TOML table overrides merge, so `-c 'mcp_servers={}'` did nothing; on 2026-07-15, `codex mcp list -c 'mcp_servers={}'` still showed every server. `--ignore-user-config` skips `$CODEX_HOME/config.toml` entirely, so the servers and plugins configured there don't start, and auth still works through `CODEX_HOME`. It is not fully headless, though: on codex-cli 0.177.4 (2026-12-13) ChatGPT connectors (over 1,800 tools), bundled plugin servers, computer use and web search still loaded. By default the wrapper now turns off every feature whose name contains apps, plugin, computer or browser, confirms each one reads false in `codex features list` before it sends the prompt (exit 3 otherwise), and sets `-c 'web_search="disabled"'`. `--web` turns search back on, and `--apps <names>` turns on only the read-only tools of the connectors you name. The trade-off is that Codex workers have no MCP tools unless I name connectors with `--apps`, so the prompt has to carry everything. Writes are still limited by the sandbox flag. And a PreToolUse hook (`codex-guard.sh`) blocks Bash calls that run `codex exec` directly, unless the command starts with `CODEX_RAW=1`, which I keep for flags the wrapper can't express.
 
@@ -276,14 +287,14 @@ Google retired the Gemini CLI on 2026-06-18, which killed the free-tier `gemini 
 
 | Class | Model | With `--escalate` |
 |---|---|---|
-| `review` | Gemini 4 Neon (High) | Gemini 4 Carbon (High) |
+| `review` | Gemini 4 Neon (Medium) | Neon (High) |
 | `prose` | Neon (Medium) | Neon (High) |
 | `hardest` | Carbon (High) | already the top rung |
-| `task` | Orchestrator: Neon plans, Hydrogen executes | Orchestrator with Carbon planning |
-| `fast` | Gemini Helium (Low) | Helium (Medium) |
-| `image` | Neon (Medium) writes the image prompt | Carbon (High) |
+| `task` | Orchestrator: Neon plans, Gemini Helium executes | Orchestrator with Carbon planning |
+| `fast` | Helium (Low) | Helium (Medium) |
+| `image` | Neon (Medium) writes the image prompt | Neon (High) |
 
-Neon handles most of it. Carbon is Google's strongest model and eats the most of the shared Gemini quota, so I only use it for `hardest` or when I pass `--escalate`. Images threw me at first. agy draws every image with Nano Banana 2 no matter which model you choose. The model you pick writes a brief, and agy's built-in image subagent turns it into the final prompt, so a stronger model only buys a more careful brief. That's why `image` runs on Neon.
+Neon handles most of it. Carbon is Google's strongest model and eats the most of the shared Gemini quota, so it runs only in `hardest` and an escalated `task`. Images threw me at first. agy draws every image with the same image model no matter which model you choose; Google's docs now name it as Nano Banana Pro. The model you pick writes a brief, and agy's built-in image subagent turns it into the final prompt, so a stronger model only buys a more careful brief. That's why `image` runs on Neon.
 
 agy can edit files, too. By default the wrapper drops it into an empty temp folder, and `-C` points it at a real one, so for reviews I hand it a scratch copy and leave bulk edits to Codex.
 
@@ -380,19 +391,19 @@ Handle it directly for 1 or 2 lookups, edits to existing content, and anything w
 
 Route by the judgment the task needs. The `model:` and `effort:` frontmatter fields pin each custom agent.
 
-- **haiku (Haiku 4.5):** high-token, low-judgment work where any competent reader would produce the same output and the decision rule fits in the prompt as an explicit threshold. Briefs must be mechanical: exact calls, numeric thresholds, a hard call budget, raw values next to computed ones, and an instruction to return results through `SendMessage` (in my runs through September 2026, Haiku otherwise often ended its turn without reporting).
-- **sonnet (Sonnet 5.5):** the default for delegation. Review, search, docs lookup, summarization, classification, multi-step retrieval.
-- **opus (Opus 5.5):** research that feeds a decision, docs, tests, critiques, red-teaming, architecture calls, high-stakes prose. Opus 5.5 at low effort now does most judgment work, because effort is a stronger cost lever than tier.
+- **haiku (Haiku 5.5):** high-token, low-judgment work where any competent reader would produce the same output and the decision rule fits in the prompt as an explicit threshold. Briefs must be mechanical: exact calls, numeric thresholds, a hard call budget, raw values next to computed ones, and an instruction to return results through `SendMessage` (in my runs through September 2026, Haiku otherwise often ended its turn without reporting).
+- **sonnet (Sonnet 5.6):** the default for delegation. Review, search, docs lookup, summarization, classification, multi-step retrieval.
+- **opus (Opus 5.6):** research that feeds a decision, docs, tests, critiques, red-teaming, architecture calls, high-stakes prose. Effort is a stronger cost lever than tier, so most of my Opus agents run at medium effort and only three at high.
 
 ### The built-in-agent trap
 
-Custom agents (in `~/.claude/agents/`, a project's `.claude/agents/`, or a plugin) pin their model in frontmatter. Most built-in types have no pin of their own, per the docs on 2026-09-30:
+Custom agents (in `~/.claude/agents/`, a project's `.claude/agents/`, or a plugin) pin their model in frontmatter. Most built-in types have no pin of their own, per the docs on 2026-09-30 (rechecked 2026-12-30):
 
-- **`Explore` and `Plan`:** inherit the session model, capped at Opus. Dispatch `Explore` to grep for a symbol from an Opus session and the grep runs on Opus.
+- **`Explore` and `Plan`:** inherit the session model. The docs state no Opus cap for `Plan`; for `Explore`, the cap applies to a Fable session on a subscription or the API. Dispatch `Explore` to grep for a symbol from an Opus session and the grep runs on Opus.
 - **`general-purpose`:** uses the per-call `model` parameter, then frontmatter, then `CLAUDE_CODE_SUBAGENT_MODEL`, then the session model.
 - **Fixed built-ins:** `claude-code-guide` runs on Haiku and `statusline-setup` runs on Sonnet.
 
-Two fixes. Per call: pass `model` explicitly on every built-in dispatch. Globally: set `CLAUDE_CODE_SUBAGENT_MODEL`, which sets the default model for subagents, teammates, and workflow agents not assigned one another way (a per-call `model` and a definition's `model` still win). `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (v2.1.257+) forces it over everything, built-ins included. My CLAUDE.md also states the per-call rule, but a rule is compliance; it holds only when the orchestrator remembers.
+Two fixes. Per call: pass `model` explicitly on every built-in dispatch (the Agent tool also takes `effort` per call since 2.1.292). Globally: set `CLAUDE_CODE_SUBAGENT_MODEL`, which sets the default model for subagents, teammates, and workflow agents not assigned one another way (a per-call `model` and a definition's `model` still win). `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1` (v2.1.257+) forces it over everything, built-ins included. My CLAUDE.md also states the per-call rule, but a rule is compliance; it holds only when the orchestrator remembers.
 
 ### Agent anatomy
 
@@ -401,7 +412,7 @@ Two fixes. Per call: pass `model` explicitly on every built-in dispatch. Globall
 name: researcher
 description: Gather source-attributed findings across web and local files. Use for research needing three or more searches.
 model: opus
-effort: low
+effort: medium
 tools: Read, Grep, Glob, WebSearch, WebFetch
 ---
 
@@ -424,7 +435,7 @@ Design choices:
 - **Return format baked in:** the worker's final message is re-read by the parent on every later turn, so it must be tight. Ask for evidence, sources, and reasoning in a short brief, and forbid raw dumps. A non-fork subagent sees none of the parent conversation, so the brief must carry full context. A `fork` subagent inherits the full conversation.
 - **Rules section:** task guardrails, such as "do NOT edit files" for an investigator or banned-word lists for a content writer.
 
-My shared set is 13 agents: researcher, fact-verifier, red-teamer (opus / high), meeting-prep, content-reviewer, test-writer, doc-writer, bug-investigator (opus / medium), summarizer and a task tracker manager (sonnet / low), and bulk-worker, pr-preparer, dependency-auditor (haiku / low). The unmarked ones run opus / low.
+My shared set is 20 agents: bug-investigator, test-writer, and red-teamer (opus / high); researcher, fact-verifier, meeting-prep, content-reviewer, and doc-writer (opus / medium); summarizer and a task tracker manager (sonnet / low); phone-worker and ui-critic (sonnet / medium); bulk-worker, pr-preparer, dependency-auditor, and browser-worker (haiku / low); and four runner agents (codex, agy, grok, claude; haiku / low). Each runner runs one wrapper job and hands back its answer, so a delegated job shows up as an agent I can open. The runners ship in the [delegation plugin](https://github.com/alectivism/cross-model-agent-delegation).
 
 ### Nesting and parallelism
 
@@ -509,7 +520,7 @@ Safety rules in my global CLAUDE.md:
 A custom script replaces the default statusline. It is the most-glanced-at part of the setup:
 
 ```
-~/assistant | Opus 5.5 high | 🧠123k | work 5h 32% (2h10m) 7d 18% | personal 5h 6% 7d 4% | codex 12%
+~/assistant | Opus 5.6 high | 🧠123k | work 5h 32% (2h10m) 7d 18% | personal 5h 6% 7d 4% | codex 12%
 💬 audit the best-practices doc, it's outdated…
 ```
 
@@ -559,7 +570,9 @@ I run [cmux](https://github.com/manaflow-ai/cmux), a Ghostty-based macOS termina
 
 ## cmux: sidebars, a launcher, and commands the model types
 
-I run every agent chat, Claude Code or Codex or agy or Grok, as a tab in [cmux](https://cmux.com). Three pieces sit on top. The sidebars and the Alfred launcher are public in [cmux-agent-chats](https://github.com/alectivism/cmux-agent-chats), the self-typed commands in [cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation); only the state fixer below stays private. Each piece is optional and none needs the others.
+I run every agent chat, Claude Code or Codex or agy or Grok, as a tab in [cmux](https://cmux.com). Three pieces sit on top. The sidebars and the Alfred launcher are public in [agent-launcher](https://github.com/alectivism/agent-launcher), the self-typed commands in [cross-model-agent-delegation](https://github.com/alectivism/cross-model-agent-delegation); only the state fixer below stays private. Each piece is optional and none needs the others.
+
+Opening, messaging, waiting for, and closing one chat from another is public too, as the `chat-orchestrator` plugin: `claude plugin install chat-orchestrator --marketplace alectivism/cross-model-agent-delegation`. Its `agent-chats` skill needs cmux 0.65 or later.
 
 ### Sidebars that sort chats by what needs me
 
@@ -633,9 +646,9 @@ The observed-versus-reported label is the operative part. Collapsing the two is 
 
 Self-review fails because a model that just wrote something defends its own choices. The fix is a fresh context with an explicitly adversarial framing, ideally on a different model family. Cheapest first:
 
-1. **`red-teamer` agent** (Opus 5.5, effort high): one critic for plans, architecture, and decisions, run before code exists, when flaws are cheap.
+1. **`red-teamer` agent** (Opus 5.6, effort high): one critic for plans, architecture, and decisions, run before code exists, when flaws are cheap.
 2. **`war-council` skill:** named personas critique in parallel, and the orchestrator reconciles their findings. For consequential calls on spend, hiring, positioning, or program direction.
-3. **Cross-model review** (`codex-run.sh review`): GPT-6.2 Astra reviewing Claude's diff, told to refute it. For consequential calls, run tiers 1 and 3 in parallel on the same brief.
+3. **Cross-model review** (`codex-run.sh review`): GPT-6.3 Astra reviewing Claude's diff, told to refute it. For consequential calls, run tiers 1 and 3 in parallel on the same brief.
 
 **Make the critic terminate:** "Find the problems" is unbounded: a critic will always find some, including invented ones, and never signals completion. Since 2026-08-03 both `red-teamer` and `war-council` instead state what must be true for the plan to be correct (facts that must hold, people who must act, dependencies that must exist, numbers that must land in a range) and mark each condition supported, unsupported, or unknown. That is a bounded checklist with a stopping rule, and a condition nobody could challenge counts as a green light.
 
@@ -677,7 +690,7 @@ Prompts worth reusing:
 
 15. **Pin the model on every subagent.** In my use through September 2026, Sonnet followed structured prompts (output formats, brand rules, tool preferences) as reliably as Opus. `Explore`, `Plan`, and `general-purpose` can inherit the session model, so pass `model` per call or set `CLAUDE_CODE_SUBAGENT_MODEL`.
 16. **Design for context economy.** A researcher that runs 5 searches and returns 300 words saves the parent the 5 result pages; that is the whole economic case.
-17. **A haiku tier pays off when the brief is mechanical.** Bulk edits, PR descriptions, and dependency scans run fine on Haiku 4.5 with explicit thresholds and a call budget. Task tracker CRUD moved back up to Sonnet.
+17. **A haiku tier pays off when the brief is mechanical.** Bulk edits, PR descriptions, and dependency scans run fine on Haiku 5.5 with explicit thresholds and a call budget. Task tracker CRUD moved back up to Sonnet.
 
 ### Scraping and data access
 
